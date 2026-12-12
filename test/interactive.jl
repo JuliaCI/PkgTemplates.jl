@@ -40,6 +40,16 @@ end
         else
             @test generic(Union{String, Nothing}, "nothing") === nothing
         end
+        # Overlapping `Union{..., Symbol, Nothing}` methods must not capture
+        # `Union{Symbol, Nothing}` with an unbound type parameter (#382).
+        @test generic(Union{Symbol, Nothing}, "nothing") === nothing
+        @test generic(Union{Symbol, Nothing}, ":foo") === :foo
+        @test generic(Union{Symbol, Nothing}, "foo") === :foo
+        @test generic(Union{String, Symbol, Nothing}, ":foo") === :foo
+        @test generic(Union{String, Symbol, Nothing}, "foo") == "foo"
+        @test generic(Union{String, Symbol, Nothing}, "nothing") === nothing
+        @test generic(Union{Int, Symbol, Nothing}, ":foo") === :foo
+        @test generic(Union{Int, Symbol, Nothing}, "42") == 42
 
         @test_throws ArgumentError generic(Int, "hello")
         @test_throws ArgumentError generic(Float64, "hello")

@@ -96,17 +96,26 @@ function convert_input(P::Type, ::Type{Union{T, Nothing}}, s::AbstractString) wh
     # whose value we want to instantiate with the string "nothing",
     # but I think that would be a pretty rare occurrence.
     # If that really happens, they can just override this method.
-    return s == "nothing" ? nothing : convert_input(P, T, s)
-end
-
-function convert_input(P::Type, ::Type{Union{T, Symbol, Nothing}}, s::AbstractString) where T
-    # Assume inputs starting with ':' char are intended as Symbols, if a plugin accept symbols.
-    # i.e. assume the set of valid Symbols the plugin expects can be spelt starting with ':'.
-    return if startswith(s, ":")
-        Symbol(chop(s, head=1, tail=0))  # remove ':'
-    else
-        convert_input(P, Union{T,Nothing}, s)
+    #
+    # `T` may itself be a union containing `Symbol` (e.g. `Union{String, Symbol}`
+    # for `Union{String, Symbol, Nothing}`), in which case a leading ':' denotes
+    # a Symbol and other inputs convert to the remaining type. Handling the
+    # `Symbol` case here, in a single method, avoids a second overlapping
+    # `Union{T, Symbol, Nothing}` method, which captured `Union{Symbol, Nothing}`
+    # with `T` unbound (#382).
+    s == "nothing" && return nothing
+    types = T isa Union ? Base.uniontypes(T) : (T,)
+    if startswith(s, ":") && Symbol in types
+        # Assume inputs starting with ':' char are intended as Symbols, if a plugin accepts symbols.
+        # i.e. assume the set of valid Symbols the plugin expects can be spelt starting with ':'.
+        return Symbol(chop(s, head=1, tail=0))  # remove ':'
     end
+    target = if length(types) == 2 && Symbol in types
+        types[1] === Symbol ? types[2] : types[1]
+    else
+        T
+    end
+    return convert_input(P, target, s)
 end
 
 function convert_input(::Type, ::Type{Bool}, s::AbstractString)
